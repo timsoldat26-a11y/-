@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Не та раскладка</title>
+<meta name="claude:search" content="Конвертер раскладки клавиатуры: превращает текст, случайно набранный латиницей, в русский (ghbdtn в привет) и обратно. Вставляешь текст, сразу получаешь исправленный вариант и копируешь его. Направление определяется само. Похоже на Punto Switcher, раскладка ЙЦУКЕН.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@700;800&display=swap">
+<style>
+  /* Layout: один узкий рабочий столбец. Сверху выбор направления, ниже две панели
+     "набрано" и "исправлено", под ними примеры и схема клавиш ЙЦУКЕН. */
+  :root {
+    --bg: #F1F4F2;
+    --surface: #FFFFFF;
+    --ink: #17211E;
+    --muted: #5A6A64;
+    --line: #D3DBD7;
+    --accent: #0C7664;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #DDF0EB;
+    --font-display: "Manrope", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F1412;
+      --surface: #171E1B;
+      --ink: #E5EEEA;
+      --muted: #94A49D;
+      --line: #28332F;
+      --accent: #46C6AE;
+      --accent-ink: #052019;
+      --accent-soft: #17302B;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F1412;
+    --surface: #171E1B;
+    --ink: #E5EEEA;
+    --muted: #94A49D;
+    --line: #28332F;
+    --accent: #46C6AE;
+    --accent-ink: #052019;
+    --accent-soft: #17302B;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+    padding-block: 2.5rem 3rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 60rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(1.9rem, 5vw, 2.8rem);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .lead { margin: 0.5rem 0 0; color: var(--muted); max-width: 40rem; text-wrap: pretty; }
+  .lead code, .hint code { font-family: var(--font-mono); font-size: 0.92em; color: var(--ink); background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button {
+    font: inherit; font-size: 0.9rem; font-weight: 500; color: var(--muted);
+    background: transparent; border: 0; border-radius: 7px; padding: 0.45rem 0.85rem; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .seg button:not([aria-pressed="true"]):hover { color: var(--ink); }
+  .status { font-size: 0.9rem; color: var(--muted); min-width: 0; }
+  .status b { color: var(--ink); font-weight: 600; font-family: var(--font-mono); font-size: 0.88rem; }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 719px) { .panels { grid-template-columns: 1fr; } }
+  .panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.7rem 0.9rem 0; }
+  .panel-head label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 11rem; resize: vertical; border: 0; background: transparent; color: var(--ink);
+    font-family: var(--font-mono); font-size: 1rem; line-height: 1.6; padding: 0.6rem 0.9rem 0.9rem;
+  }
+  textarea:focus { outline: none; }
+  .panel:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.9rem; border-top: 1px solid var(--line); min-height: 3rem; }
+  .count { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .btn {
+    font: inherit; font-size: 0.9rem; font-weight: 500; cursor: pointer; border-radius: 8px;
+    padding: 0.4rem 0.8rem; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn:focus-visible, .seg button:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .section-title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.6rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chip {
+    font: inherit; text-align: left; cursor: pointer; min-width: 0; max-width: 100%;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.75rem; color: var(--ink);
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip span { display: block; font-family: var(--font-mono); font-size: 0.85rem; overflow-wrap: anywhere; }
+  .chip small { display: block; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0.8rem 0.9rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  .kb { margin-top: 0.9rem; display: flex; flex-direction: column; gap: 3px; overflow-x: auto; }
+  .kb-row { display: flex; gap: 3px; min-width: 21rem; }
+  .key {
+    flex: 1 1 0; min-width: 0; text-align: center; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.2rem 0 0.25rem;
+    display: flex; flex-direction: column; line-height: 1.15;
+  }
+  .key small { font-family: var(--font-mono); font-size: 0.66rem; color: var(--muted); }
+  .key b { font-size: 0.95rem; font-weight: 600; }
+  .hint { margin: 0.8rem 0 0; font-size: 0.88rem; color: var(--muted); text-wrap: pretty; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+  .fact { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; }
+  .fact h3 { font-family: var(--font-display); font-weight: 700; font-size: 1rem; margin: 0 0 0.35rem; }
+  .fact p { margin: 0; font-size: 0.92rem; color: var(--muted); text-wrap: pretty; }
+  .faq { display: flex; flex-direction: column; gap: 0.5rem; }
+  .faq p { margin: 0.6rem 0 0; font-size: 0.92rem; color: var(--muted); text-wrap: pretty; }
+  .foot { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 1rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Не та раскладка</h1>
+    <p class="lead">Набрал <code>ghbdtn</code> вместо «привет»? Вставь текст слева, исправленный вариант появится справа. Работает и в обратную сторону.</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Направление">
+      <button type="button" id="m-auto" data-mode="auto" aria-pressed="true">Авто</button>
+      <button type="button" id="m-en2ru" data-mode="en2ru" aria-pressed="false">EN → RU</button>
+      <button type="button" id="m-ru2en" data-mode="ru2en" aria-pressed="false">RU → EN</button>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+  </div>
+
+  <div class="panels">
+    <section class="panel">
+      <div class="panel-head"><label for="src">Как набрано</label></div>
+      <textarea id="src" spellcheck="false" autocomplete="off" placeholder="Вставь сюда текст"></textarea>
+      <div class="panel-foot">
+        <span class="count" id="count-src"></span>
+        <button type="button" class="btn" id="clear">Очистить</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><label for="dst">Как должно быть</label></div>
+      <textarea id="dst" readonly spellcheck="false"></textarea>
+      <div class="panel-foot">
+        <span class="count" id="copied" aria-live="polite"></span>
+        <span style="display:flex; gap:0.5rem">
+          <button type="button" class="btn" id="swap" title="Перенести результат в левое поле">Поменять местами</button>
+          <button type="button" class="btn primary" id="copy">Копировать</button>
+        </span>
+      </div>
+    </section>
+  </div>
+
+  <section>
+    <h2 class="section-title">Примеры</h2>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <details>
+    <summary>Какая клавиша что печатает</summary>
+    <div class="kb" id="kb" aria-label="Схема клавиш"></div>
+    <p class="hint">Сверху английская буква, крупно русская. Знаки препинания тоже переводятся: в английской раскладке <code>,</code> это «б», <code>.</code> это «ю», а <code>/</code> это точка. Поэтому обычный английский текст с запятыми и точками тоже изменится.</p>
+  </details>
+
+  <section id="security">
+    <h2 class="section-title">Безопасность и приватность</h2>
+    <div class="facts">
+      <div class="fact">
+        <h3>Текст остаётся у тебя</h3>
+        <p>Исправление работает прямо в браузере. Страница не отправляет набранный текст на сервер и не передаёт его никому.</p>
+      </div>
+      <div class="fact">
+        <h3>Нет ключей API</h3>
+        <p>Сайту не нужны внешние сервисы, поэтому секретных ключей в нём нет и прятать нечего.</p>
+      </div>
+      <div class="fact">
+        <h3>Нет входа и аккаунтов</h3>
+        <p>Паролей, регистрации и личных данных нет. Нечего украсть и нечего утечь.</p>
+      </div>
+      <div class="fact">
+        <h3>Ничего не сохраняется</h3>
+        <p>Страница не использует cookie и не записывает текст в память браузера. Закрыл вкладку, и всё исчезло.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2 class="section-title">Вопросы</h2>
+    <div class="faq">
+      <details>
+        <summary>Почему изменились запятые и точки?</summary>
+        <p>В английской раскладке на клавишах запятой и точки стоят «б» и «ю», а русская точка живёт на клавише «/». Конвертер переводит каждую клавишу, поэтому знаки тоже меняются.</p>
+      </details>
+      <details>
+        <summary>Как работает режим «Авто»?</summary>
+        <p>Он считает буквы. Если латиницы больше или поровну, текст переводится в русский. Если больше кириллицы, переводится в английский. Если определился не так, выбери направление вручную.</p>
+      </details>
+      <details>
+        <summary>Кто может менять сайт?</summary>
+        <p>Страницу обновляет только её владелец. Посетители могут пользоваться конвертером, но изменить сам сайт не могут.</p>
+      </details>
+    </div>
+  </section>
+
+  <p class="foot">Не та раскладка. Шрифты загружаются с Google Fonts, больше страница ни с какими сайтами не связывается.</p>
+</div>
+
+<script>
+// BEGIN CORE
+var EN_LOW = "qwertyuiop[]asdfghjkl;'zxcvbnm,./`";
+var RU_LOW = "йцукенгшщзхъфывапролджэячсмитьбю.ё";
+var EN_UP  = 'QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>?~';
+var RU_UP  = "ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,Ё";
+var EN_NUM = '@#$^&';
+var RU_NUM = '"№;:?';
+
+var EN2RU = {};
+var RU2EN = {};
+(function () {
+  var en = EN_LOW + EN_UP + EN_NUM;
+  var ru = RU_LOW + RU_UP + RU_NUM;
+  for (var i = 0; i < en.length; i++) {
+    EN2RU[en[i]] = ru[i];
+    RU2EN[ru[i]] = en[i];
+  }
+})();
+
+function convert(text, map) {
+  return Array.from(text).map(function (c) { return map[c] !== undefined ? map[c] : c; }).join("");
+}
+
+function detect(text) {
+  var lat = (text.match(/[A-Za-z]/g) || []).length;
+  var cyr = (text.match(/[А-Яа-яЁё]/g) || []).length;
+  if (lat === 0 && cyr === 0) return "none";
+  return lat >= cyr ? "en2ru" : "ru2en";
+}
+
+function run(text, mode) {
+  var dir = mode === "auto" ? detect(text) : mode;
+  if (dir === "none") dir = "en2ru";
+  return { dir: dir, out: convert(text, dir === "en2ru" ? EN2RU : RU2EN) };
+}
+// END CORE
+
+(function () {
+  var src = document.getElementById("src");
+  var dst = document.getElementById("dst");
+  var statusEl = document.getElementById("status");
+  var countEl = document.getElementById("count-src");
+  var copiedEl = document.getElementById("copied");
+  var mode = "auto";
+  var copiedTimer = null;
+
+  var EXAMPLES = [
+    "Привет, мир! Как дела?",
+    "Встреча завтра в 15:00, не опаздывай",
+    "Скинь, пожалуйста, ссылку на документ"
+  ];
+
+  function label(dir) { return dir === "en2ru" ? "EN → RU" : "RU → EN"; }
+
+  function update() {
+    var text = src.value;
+    var res = run(text, mode);
+    dst.value = res.out;
+    countEl.textContent = text.length ? text.length + " зн." : "";
+    if (!text.length) {
+      statusEl.textContent = "Жду текст";
+    } else if (mode === "auto") {
+      statusEl.innerHTML = "Определено: <b>" + label(res.dir) + "</b>";
+    } else {
+      statusEl.innerHTML = "Направление: <b>" + label(res.dir) + "</b>";
+    }
+    copiedEl.textContent = "";
+  }
+
+  function setMode(m) {
+    mode = m;
+    ["auto", "en2ru", "ru2en"].forEach(function (k) {
+      document.getElementById("m-" + k).setAttribute("aria-pressed", String(k === m));
+    });
+    update();
+  }
+
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () { setMode(b.getAttribute("data-mode")); });
+  });
+
+  src.addEventListener("input", update);
+
+  document.getElementById("clear").addEventListener("click", function () {
+    src.value = "";
+    update();
+    src.focus();
+  });
+
+  document.getElementById("swap").addEventListener("click", function () {
+    if (!dst.value) return;
+    src.value = dst.value;
+    update();
+  });
+
+  function flash(msg) {
+    copiedEl.textContent = msg;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(function () { copiedEl.textContent = ""; }, 2200);
+  }
+
+  document.getElementById("copy").addEventListener("click", function () {
+    if (!dst.value) { flash("Нечего копировать"); return; }
+    function fallback() {
+      dst.focus();
+      dst.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      flash(ok ? "Скопировано" : "Текст выделен, нажми Ctrl+C");
+    }
+    try {
+      navigator.clipboard.writeText(dst.value).then(function () { flash("Скопировано"); }, fallback);
+    } catch (e) {
+      fallback();
+    }
+  });
+
+  var chips = document.getElementById("chips");
+  EXAMPLES.forEach(function (ru) {
+    var typed = convert(ru, RU2EN);
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    var s1 = document.createElement("span");
+    s1.textContent = typed;
+    var s2 = document.createElement("small");
+    s2.textContent = "→ " + ru;
+    b.appendChild(s1);
+    b.appendChild(s2);
+    b.addEventListener("click", function () {
+      src.value = typed;
+      update();
+    });
+    chips.appendChild(b);
+  });
+
+  var kb = document.getElementById("kb");
+  var rows = [
+    { from: 0, to: 12, indent: 0 },
+    { from: 12, to: 23, indent: 0.6 },
+    { from: 23, to: 33, indent: 1.2 }
+  ];
+  rows.forEach(function (r) {
+    var row = document.createElement("div");
+    row.className = "kb-row";
+    row.style.paddingLeft = r.indent + "rem";
+    for (var i = r.from; i < r.to; i++) {
+      var k = document.createElement("div");
+      k.className = "key";
+      var sm = document.createElement("small");
+      sm.textContent = EN_LOW[i];
+      var bd = document.createElement("b");
+      bd.textContent = RU_LOW[i];
+      k.appendChild(sm);
+      k.appendChild(bd);
+      row.appendChild(k);
+    }
+    kb.appendChild(row);
+  });
+
+  src.value = convert(EXAMPLES[0], RU2EN);
+  update();
+})();
+</script>
+
+</body>
+</html>
